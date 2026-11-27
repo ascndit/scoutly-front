@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import {useEffect, useState} from 'react';
+import {Link, NavLink, useLocation, useNavigate} from 'react-router-dom';
 import {
     Briefcase,
     Sparkles,
@@ -12,22 +12,23 @@ import {
     Menu,
     X,
 } from 'lucide-react';
-import { useProfileQuery } from '../../features/profiles/api/profilesApi';
-import { authApi } from '../../features/auth/api/authApi';
-import { clearAuthSession } from '../../shared/api/axiosInstance';
+import {useProfileQuery} from '../../features/profiles/api/profilesApi';
+import {authApi} from '../../features/auth/api/authApi';
+import {clearAuthSession} from '../../shared/api/axiosInstance';
+import {NotificationsPopover} from './NotificationsPopover';
 
 const SPECIALIST_NAV = [
-    { to: '/vacancies', label: 'Вакансии', icon: Briefcase },
-    { to: '/my-applications', label: 'Мои отклики', icon: FileCheck2 },
-    { to: '/profile', label: 'Профиль', icon: User },
+    {to: '/vacancies', label: 'Вакансии', icon: Briefcase},
+    {to: '/my-applications', label: 'Мои отклики', icon: FileCheck2},
+    {to: '/profile', label: 'Профиль', icon: User},
 ];
 
 const EMPLOYER_NAV = [
-    { to: '/dashboard', label: 'Кабинет HR', icon: LayoutDashboard },
-    { to: '/scouting', label: 'Скаутинг', icon: Sparkles },
-    { to: '/responses', label: 'Отклики', icon: Inbox },
-    { to: '/vacancies', label: 'Все вакансии', icon: Briefcase },
-    { to: '/company', label: 'Компания', icon: Building2 },
+    {to: '/dashboard', label: 'Кабинет HR', icon: LayoutDashboard},
+    {to: '/scouting', label: 'Скаутинг', icon: Sparkles},
+    {to: '/responses', label: 'Отклики', icon: Inbox},
+    {to: '/vacancies', label: 'Все вакансии', icon: Briefcase},
+    {to: '/company', label: 'Компания', icon: Building2},
 ];
 
 function checkAuth(): boolean {
@@ -85,7 +86,7 @@ export function Navbar() {
         setMobileMenuOpen(false);
     }, [location.pathname]);
 
-    const { data: profile } = useProfileQuery(
+    const {data: profile} = useProfileQuery(
         isAuthenticated && role === 'specialist' ? profileId : 0
     );
 
@@ -97,7 +98,7 @@ export function Navbar() {
             // Локальную сессию очищаем даже при недоступности сервера
         } finally {
             clearAuthSession();
-            navigate('/auth', { replace: true });
+            navigate('/auth', {replace: true});
         }
     };
 
@@ -122,7 +123,8 @@ export function Navbar() {
                     }
                     className="flex items-center gap-2.5 shrink-0"
                 >
-                    <div className="w-9 h-9 rounded-xl bg-[#1F4E79] text-white flex items-center justify-center font-extrabold text-lg shadow-sm">
+                    <div
+                        className="w-9 h-9 rounded-xl bg-[#1F4E79] text-white flex items-center justify-center font-extrabold text-lg shadow-sm">
                         S
                     </div>
                     <span className="font-extrabold text-xl tracking-tight text-slate-900">
@@ -133,11 +135,11 @@ export function Navbar() {
                 {showControls && (
                     <>
                         <nav className="hidden md:flex items-center gap-1">
-                            {navItems.map(({ to, label, icon: Icon }) => (
+                            {navItems.map(({to, label, icon: Icon}) => (
                                 <NavLink
                                     key={to}
                                     to={to}
-                                    className={({ isActive }) =>
+                                    className={({isActive}) =>
                                         `inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
                                             isActive
                                                 ? 'bg-[#1F4E79] text-white'
@@ -145,13 +147,15 @@ export function Navbar() {
                                         }`
                                     }
                                 >
-                                    <Icon className="w-3.5 h-3.5" />
+                                    <Icon className="w-3.5 h-3.5"/>
                                     {label}
                                 </NavLink>
                             ))}
                         </nav>
 
                         <div className="flex items-center gap-2">
+                            <NotificationsPopover enabled={showControls} />
+
                             <div className="hidden sm:flex flex-col items-end text-right mr-1">
                                 <span className="text-xs font-bold text-slate-800 leading-tight">
                                     {displayName}
@@ -166,7 +170,7 @@ export function Navbar() {
                                 onClick={handleLogout}
                                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-[#A80036] text-xs font-semibold text-slate-700 transition-colors shrink-0"
                             >
-                                <LogOut className="w-3.5 h-3.5" />
+                                <LogOut className="w-3.5 h-3.5"/>
                                 <span>Выйти</span>
                             </button>
 
@@ -177,9 +181,9 @@ export function Navbar() {
                                 aria-label="Открыть меню"
                             >
                                 {mobileMenuOpen ? (
-                                    <X className="w-5 h-5" />
+                                    <X className="w-5 h-5"/>
                                 ) : (
-                                    <Menu className="w-5 h-5" />
+                                    <Menu className="w-5 h-5"/>
                                 )}
                             </button>
                         </div>
@@ -189,11 +193,11 @@ export function Navbar() {
 
             {showControls && mobileMenuOpen && (
                 <div className="md:hidden border-t border-slate-100 bg-white px-4 py-3 space-y-1">
-                    {navItems.map(({ to, label, icon: Icon }) => (
+                    {navItems.map(({to, label, icon: Icon}) => (
                         <NavLink
                             key={to}
                             to={to}
-                            className={({ isActive }) =>
+                            className={({isActive}) =>
                                 `flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold ${
                                     isActive
                                         ? 'bg-[#1F4E79] text-white'
@@ -201,7 +205,7 @@ export function Navbar() {
                                 }`
                             }
                         >
-                            <Icon className="w-4 h-4" />
+                            <Icon className="w-4 h-4"/>
                             {label}
                         </NavLink>
                     ))}

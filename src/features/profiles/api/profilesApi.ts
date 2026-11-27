@@ -6,6 +6,24 @@ export interface SkillInput {
     level: string;
 }
 
+export interface WorkExperienceItem {
+    id?: number;
+    companyName: string;
+    position: string;
+    startDate: string; // YYYY-MM-DD
+    endDate: string | null;
+    description: string | null;
+}
+
+export interface EducationItem {
+    id?: number;
+    institutionName: string;
+    faculty: string | null;
+    degree: string | null;
+    startYear: number | null;
+    endYear: number | null;
+}
+
 export interface CreateOrUpdateProfileCommand {
     userId: number;
     firstName: string;
@@ -18,6 +36,8 @@ export interface CreateOrUpdateProfileCommand {
     expectedSalary?: number | null;
     aboutMe?: string | null;
     skillIds: SkillInput[];
+    workExperiences?: WorkExperienceItem[];
+    educations?: EducationItem[];
 }
 
 export interface ProfileResponse {
@@ -31,6 +51,8 @@ export interface ProfileResponse {
     expectedSalary: number | null;
     aboutMe: string | null;
     skills: string[];
+    workExperiences: WorkExperienceItem[];
+    educations: EducationItem[];
 }
 
 export const profilesApi = {

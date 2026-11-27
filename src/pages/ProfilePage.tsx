@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import {
@@ -17,6 +17,8 @@ import {
     useProfileQuery,
     useSaveProfileMutation,
     type SkillInput,
+    type WorkExperienceItem,
+    type EducationItem,
 } from '../features/profiles/api/profilesApi';
 import {
     useSkillsQuery,
@@ -82,6 +84,27 @@ export function ProfilePage() {
     const [expectedSalary, setExpectedSalary] = useState<string>('');
     const [aboutMe, setAboutMe] = useState('');
 
+    // Опыт работы и образование
+    const [workExperiences, setWorkExperiences] = useState<WorkExperienceItem[]>([]);
+    const [educations, setEducations] = useState<EducationItem[]>([]);
+
+    const [isAddingWork, setIsAddingWork] = useState(false);
+    const [workCompany, setWorkCompany] = useState('');
+    const [workPosition, setWorkPosition] = useState('');
+    const [workStartDate, setWorkStartDate] = useState('');
+    const [workEndDate, setWorkEndDate] = useState('');
+    const [workIsCurrent, setWorkIsCurrent] = useState(false);
+    const [workDesc, setWorkDesc] = useState('');
+
+    const [isAddingEdu, setIsAddingEdu] = useState(false);
+    const [eduInstitution, setEduInstitution] = useState('');
+    const [eduFaculty, setEduFaculty] = useState('');
+    const [eduDegree, setEduDegree] = useState('');
+    const [eduStartDate, setEduStartDate] = useState('');
+    const [eduEndDate, setEduEndDate] = useState('');
+    const [eduIsCurrent, setEduIsCurrent] = useState(false);
+
+    // Навыки
     const [selectedSkills, setSelectedSkills] = useState<SkillInput[]>([]);
     const [justCreatedSkills, setJustCreatedSkills] = useState<SkillResponse[]>(
         []
@@ -95,7 +118,8 @@ export function ProfilePage() {
     const [skillSavedNotice, setSkillSavedNotice] = useState<string | null>(null);
     const [saveSuccess, setSaveSuccess] = useState(false);
 
-    const lastHydratedSignature = useRef<string | null>(null);
+    const [syncedProfileId, setSyncedProfileId] = useState<number | null>(null);
+    const [hydratedSkillsSig, setHydratedSkillsSig] = useState<string | null>(null);
 
     const knownSkills = useMemo(() => {
         const map = new Map<number, SkillResponse>();
@@ -106,9 +130,8 @@ export function ProfilePage() {
         return Array.from(map.values());
     }, [allSkills, justCreatedSkills]);
 
-    useEffect(() => {
-        if (!profile) return;
-
+    if (profile && syncedProfileId !== profile.id) {
+        setSyncedProfileId(profile.id);
         const nameParts = profile.fullName.trim().split(/\s+/);
         setLastName(nameParts[0] ?? '');
         setFirstName(nameParts[1] ?? '');
@@ -121,11 +144,11 @@ export function ProfilePage() {
             profile.expectedSalary !== null ? String(profile.expectedSalary) : ''
         );
         setAboutMe(profile.aboutMe ?? '');
-    }, [profile]);
+        setWorkExperiences(profile.workExperiences ?? []);
+        setEducations(profile.educations ?? []);
+    }
 
-    useEffect(() => {
-        if (!profile || knownSkills.length === 0) return;
-
+    if (profile && knownSkills.length > 0) {
         const savedLevels = readSavedLevels(profile.id);
         const matchedSkills = profile.skills
             .map((skillName) => {
@@ -137,18 +160,18 @@ export function ProfilePage() {
             .filter((item): item is SkillResponse => item !== null);
 
         const signature = `${profile.id}:${profile.skills.join('|')}:${matchedSkills.length}`;
-        if (lastHydratedSignature.current === signature) return;
-        lastHydratedSignature.current = signature;
-
-        setSelectedSkills((prev) => {
-            const prevLevelMap = new Map(prev.map((item) => [item.id, item.level]));
-            return matchedSkills.map((found) => ({
-                id: found.id,
-                level:
-                    prevLevelMap.get(found.id) ?? savedLevels[found.id] ?? 'Intermediate',
-            }));
-        });
-    }, [profile, knownSkills]);
+        if (hydratedSkillsSig !== signature) {
+            setHydratedSkillsSig(signature);
+            setSelectedSkills((prev) => {
+                const prevLevelMap = new Map(prev.map((item) => [item.id, item.level]));
+                return matchedSkills.map((found) => ({
+                    id: found.id,
+                    level:
+                        prevLevelMap.get(found.id) ?? savedLevels[found.id] ?? 'Intermediate',
+                }));
+            });
+        }
+    }
 
     const topSkills = useMemo(
         () => knownSkills.filter((skill) => isTopSkill(skill)),
@@ -188,6 +211,20 @@ export function ProfilePage() {
             expectedSalary: expectedSalary ? Number(expectedSalary) : null,
             aboutMe: aboutMe.trim() || null,
             skillIds: nextSkills,
+            workExperiences: workExperiences.map((w) => ({
+                companyName: w.companyName,
+                position: w.position,
+                startDate: w.startDate,
+                endDate: w.endDate || null,
+                description: w.description || null,
+            })),
+            educations: educations.map((e) => ({
+                institutionName: e.institutionName,
+                faculty: e.faculty || null,
+                degree: e.degree || null,
+                startYear: e.startYear ?? null,
+                endYear: e.endYear ?? null,
+            })),
         });
 
         writeSavedLevels(saved.id, nextSkills);
@@ -205,6 +242,54 @@ export function ProfilePage() {
         ]);
 
         return saved;
+    };
+
+    const handleAddWorkItem = () => {
+        if (!workCompany.trim() || !workPosition.trim() || !workStartDate) return;
+        setWorkExperiences((prev) => [
+            {
+                companyName: workCompany.trim(),
+                position: workPosition.trim(),
+                startDate: workStartDate,
+                endDate: workIsCurrent || !workEndDate ? null : workEndDate,
+                description: workDesc.trim() || null,
+            },
+            ...prev,
+        ]);
+        setWorkCompany('');
+        setWorkPosition('');
+        setWorkStartDate('');
+        setWorkEndDate('');
+        setWorkIsCurrent(false);
+        setWorkDesc('');
+        setIsAddingWork(false);
+    };
+
+    const handleAddEduItem = () => {
+        if (!eduInstitution.trim()) return;
+
+        const parsedStartYear = eduStartDate ? Number(eduStartDate.slice(0, 4)) : null;
+        const parsedEndYear =
+            eduIsCurrent || !eduEndDate ? null : Number(eduEndDate.slice(0, 4));
+
+        setEducations((prev) => [
+            {
+                institutionName: eduInstitution.trim(),
+                faculty: eduFaculty.trim() || null,
+                degree: eduDegree.trim() || null,
+                startYear: parsedStartYear,
+                endYear: parsedEndYear,
+            },
+            ...prev,
+        ]);
+
+        setEduInstitution('');
+        setEduFaculty('');
+        setEduDegree('');
+        setEduStartDate('');
+        setEduEndDate('');
+        setEduIsCurrent(false);
+        setIsAddingEdu(false);
     };
 
     const toggleSkill = (skillId: number) => {
@@ -454,8 +539,8 @@ export function ProfilePage() {
                                 Топ навыков
                             </label>
                             <span className="text-xs text-slate-400">
-                Выбрано всего: {selectedSkills.length}
-              </span>
+                                Выбрано всего: {selectedSkills.length}
+                            </span>
                         </div>
 
                         {isSkillsLoading ? (
@@ -485,7 +570,7 @@ export function ProfilePage() {
                         )}
                     </div>
 
-                    {/* Блок 2: Личные дополнительные навыки (автосохранение в профиль) */}
+                    {/* Блок 2: Личные дополнительные навыки */}
                     <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/90 space-y-3">
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                             <div>
@@ -630,9 +715,9 @@ export function ProfilePage() {
                                             key={item.id}
                                             className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
                                         >
-                      <span className="font-semibold text-slate-800">
-                        {skillObj?.name ?? 'Навык'}
-                      </span>
+                                            <span className="font-semibold text-slate-800">
+                                                {skillObj?.name ?? 'Навык'}
+                                            </span>
                                             <select
                                                 value={item.level}
                                                 onChange={(e) =>
@@ -653,6 +738,247 @@ export function ProfilePage() {
                         </div>
                     )}
 
+                    {/* Опыт работы */}
+                    <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/90 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <div>
+                                <div className="text-xs font-bold text-slate-800">
+                                    Опыт работы ({workExperiences.length})
+                                </div>
+                                <p className="text-[11px] text-slate-500">
+                                    Добавьте места работы и нажмите «Сохранить профиль»
+                                </p>
+                            </div>
+                            {!isAddingWork && (
+                                <button
+                                    type="button"
+                                    onClick={() => setIsAddingWork(true)}
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1F4E79] text-white text-xs font-semibold hover:bg-[#173b5c]"
+                                >
+                                    <Plus className="w-3.5 h-3.5" />
+                                    Добавить
+                                </button>
+                            )}
+                        </div>
+
+                        {isAddingWork && (
+                            <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <input
+                                        value={workCompany}
+                                        onChange={(e) => setWorkCompany(e.target.value)}
+                                        placeholder="Компания *"
+                                        className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-[#1F4E79] focus:outline-none"
+                                    />
+                                    <input
+                                        value={workPosition}
+                                        onChange={(e) => setWorkPosition(e.target.value)}
+                                        placeholder="Должность *"
+                                        className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-[#1F4E79] focus:outline-none"
+                                    />
+                                    <input
+                                        type="date"
+                                        value={workStartDate}
+                                        onChange={(e) => setWorkStartDate(e.target.value)}
+                                        className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-[#1F4E79] focus:outline-none"
+                                    />
+                                    <div className="space-y-1">
+                                        <input
+                                            type="date"
+                                            disabled={workIsCurrent}
+                                            value={workIsCurrent ? '' : workEndDate}
+                                            onChange={(e) => setWorkEndDate(e.target.value)}
+                                            className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-[#1F4E79] focus:outline-none disabled:bg-slate-100"
+                                        />
+                                        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={workIsCurrent}
+                                                onChange={(e) => setWorkIsCurrent(e.target.checked)}
+                                            />
+                                            По настоящее время
+                                        </label>
+                                    </div>
+                                </div>
+                                <textarea
+                                    rows={2}
+                                    value={workDesc}
+                                    onChange={(e) => setWorkDesc(e.target.value)}
+                                    placeholder="Задачи и достижения..."
+                                    className="w-full rounded-xl border border-slate-300 p-2.5 text-xs focus:border-[#1F4E79] focus:outline-none"
+                                />
+                                <div className="flex justify-end gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsAddingWork(false)}
+                                        className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700"
+                                    >
+                                        Отмена
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleAddWorkItem}
+                                        className="px-3 py-1 rounded-lg bg-[#1F4E79] text-white text-xs font-semibold"
+                                    >
+                                        Добавить в список
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {workExperiences.map((w, idx) => (
+                            <div
+                                key={`${w.companyName}-${w.startDate}-${idx}`}
+                                className="flex items-start justify-between gap-3 p-3 rounded-xl bg-white border border-slate-200 text-xs"
+                            >
+                                <div>
+                                    <div className="font-bold text-slate-900">
+                                        {w.position} — <span className="text-[#1F4E79]">{w.companyName}</span>
+                                    </div>
+                                    <div className="text-[11px] text-slate-400">
+                                        {w.startDate} — {w.endDate ?? 'по настоящее время'}
+                                    </div>
+                                    {w.description && <p className="text-slate-600 mt-1">{w.description}</p>}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setWorkExperiences((prev) => prev.filter((_, i) => i !== idx))
+                                    }
+                                    className="p-1 text-slate-400 hover:text-[#A80036]"
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* Образование */}
+                    <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/90 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <div>
+                                <div className="text-xs font-bold text-slate-800">
+                                    Образование ({educations.length})
+                                </div>
+                                <p className="text-[11px] text-slate-500">
+                                    Учебные заведения и специализация
+                                </p>
+                            </div>
+                            {!isAddingEdu && (
+                                <button
+                                    type="button"
+                                    onClick={() => setIsAddingEdu(true)}
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1F4E79] text-white text-xs font-semibold hover:bg-[#173b5c]"
+                                >
+                                    <Plus className="w-3.5 h-3.5" />
+                                    Добавить
+                                </button>
+                            )}
+                        </div>
+
+                        {isAddingEdu && (
+                            <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <input
+                                        value={eduInstitution}
+                                        onChange={(e) => setEduInstitution(e.target.value)}
+                                        placeholder="Учебное заведение (напр. ВКИ НГУ) *"
+                                        className="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-[#1F4E79] focus:outline-none"
+                                    />
+                                    <input
+                                        value={eduFaculty}
+                                        onChange={(e) => setEduFaculty(e.target.value)}
+                                        placeholder="Факультет / направление"
+                                        className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-[#1F4E79] focus:outline-none"
+                                    />
+                                    <input
+                                        value={eduDegree}
+                                        onChange={(e) => setEduDegree(e.target.value)}
+                                        placeholder="Степень / квалификация"
+                                        className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-[#1F4E79] focus:outline-none"
+                                    />
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                            Дата поступления
+                                        </label>
+                                        <input
+                                            type="date"
+                                            value={eduStartDate}
+                                            onChange={(e) => setEduStartDate(e.target.value)}
+                                            className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-[#1F4E79] focus:outline-none"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                            Дата окончания
+                                        </label>
+                                        <input
+                                            type="date"
+                                            disabled={eduIsCurrent}
+                                            value={eduIsCurrent ? '' : eduEndDate}
+                                            onChange={(e) => setEduEndDate(e.target.value)}
+                                            className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-[#1F4E79] focus:outline-none disabled:bg-slate-100"
+                                        />
+                                        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={eduIsCurrent}
+                                                onChange={(e) => setEduIsCurrent(e.target.checked)}
+                                            />
+                                            Учусь по настоящее время
+                                        </label>
+                                    </div>
+                                </div>
+                                <div className="flex justify-end gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsAddingEdu(false)}
+                                        className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700"
+                                    >
+                                        Отмена
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleAddEduItem}
+                                        className="px-3 py-1 rounded-lg bg-[#1F4E79] text-white text-xs font-semibold"
+                                    >
+                                        Добавить в список
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {educations.map((edu, idx) => (
+                            <div
+                                key={`${edu.institutionName}-${idx}`}
+                                className="flex items-start justify-between gap-3 p-3 rounded-xl bg-white border border-slate-200 text-xs"
+                            >
+                                <div>
+                                    <div className="font-bold text-slate-900">{edu.institutionName}</div>
+                                    {(edu.faculty || edu.degree) && (
+                                        <div className="text-slate-700">
+                                            {[edu.faculty, edu.degree].filter(Boolean).join(' • ')}
+                                        </div>
+                                    )}
+                                    {(edu.startYear || edu.endYear) && (
+                                        <div className="text-[11px] text-slate-400">
+                                            {edu.startYear ?? '—'} — {edu.endYear ?? 'н.в.'}
+                                        </div>
+                                    )}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setEducations((prev) => prev.filter((_, i) => i !== idx))
+                                    }
+                                    className="p-1 text-slate-400 hover:text-[#A80036]"
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+
                     <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
                             О себе и опыте работы
@@ -669,9 +995,9 @@ export function ProfilePage() {
                     <div className="flex items-center justify-end gap-4 pt-2 border-t border-slate-100">
                         {saveSuccess && (
                             <span className="flex items-center gap-1.5 text-sm font-semibold text-emerald-700">
-                <CheckCircle2 className="w-4 h-4" />
-                Изменения сохранены
-              </span>
+                                <CheckCircle2 className="w-4 h-4" />
+                                Изменения сохранены
+                            </span>
                         )}
 
                         <button

@@ -1,126 +1,151 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, CheckCheck, Sparkles, Calendar } from 'lucide-react';
+import { Bell, CheckCheck, Circle } from 'lucide-react';
+import {
+    useNotificationsQuery,
+    useMarkNotificationReadMutation,
+    useMarkAllNotificationsReadMutation,
+    type NotificationItem,
+} from '../../features/notifications/api/notificationsApi';
 
-interface NotificationItem {
-    id: string;
-    title: string;
-    message: string;
-    time: string;
-    isRead: boolean;
-    link: string;
+interface NotificationsPopoverProps {
+    enabled: boolean;
 }
 
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-    {
-        id: 'n1',
-        title: 'Приглашение на интервью',
-        message: 'Компания «Яндекс» пригласила вас на техническое собеседование (Backend C#).',
-        time: '12 мин назад',
-        isRead: false,
-        link: '/applications',
-    },
-    {
-        id: 'n2',
-        title: 'Статус отклика обновлен',
-        message: 'Рекрутер «Тинькофф Технологии» перевел ваш отклик в статус «На рассмотрении».',
-        time: '2 часа назад',
-        isRead: false,
-        link: '/applications',
-    },
-];
-
-export function NotificationsPopover() {
-    const [isOpen, setIsOpen] = useState(false);
-    const [items, setItems] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+export function NotificationsPopover({ enabled }: NotificationsPopoverProps) {
     const navigate = useNavigate();
+    const [open, setOpen] = useState(false);
+    const containerRef = useRef<HTMLDivElement | null>(null);
 
-    const unreadCount = items.filter((i) => !i.isRead).length;
+    const { data: notifications = [], isLoading } = useNotificationsQuery(enabled);
+    const markReadMutation = useMarkNotificationReadMutation();
+    const markAllReadMutation = useMarkAllNotificationsReadMutation();
 
-    const markAllRead = () => {
-        setItems((prev) => prev.map((i) => ({ ...i, isRead: true })));
-    };
+    const unreadCount = notifications.filter((n) => !n.isRead).length;
 
-    const handleSelect = (item: NotificationItem) => {
-        setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, isRead: true } : i)));
-        setIsOpen(false);
-        navigate(item.link);
+    useEffect(() => {
+        if (!open) return;
+
+        const handleOutsideClick = (event: MouseEvent) => {
+            if (
+                containerRef.current &&
+                !containerRef.current.contains(event.target as Node)
+            ) {
+                setOpen(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleOutsideClick);
+        return () => document.removeEventListener('mousedown', handleOutsideClick);
+    }, [open]);
+
+    const handleItemClick = async (item: NotificationItem) => {
+        if (!item.isRead) {
+            markReadMutation.mutate(item.id);
+        }
+        setOpen(false);
+        if (item.targetUrl) {
+            navigate(item.targetUrl);
+        }
     };
 
     return (
-        <div className="relative">
+        <div ref={containerRef} className="relative">
             <button
                 type="button"
-                onClick={() => setIsOpen((v) => !v)}
-                className="relative p-2 rounded-lg text-scoutly-muted hover:text-scoutly-dark hover:bg-gray-100 transition-colors cursor-pointer"
-                title="Центр уведомлений"
+                onClick={() => setOpen((prev) => !prev)}
+                aria-label="Уведомления"
+                className="relative p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
             >
-                <Bell className="h-5 w-5" />
+                <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
-                    <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-scoutly-action text-[10px] font-bold text-white ring-2 ring-white">
-            {unreadCount}
-          </span>
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#A80036] text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
                 )}
             </button>
 
-            <AnimatePresence>
-                {isOpen && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 8, scale: 0.96 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 8, scale: 0.96 }}
-                        transition={{ duration: 0.18 }}
-                        className="absolute right-0 mt-2 w-80 sm:w-96 rounded-lg bg-white shadow-xl border border-gray-100 z-50 overflow-hidden"
-                    >
-                        <div className="flex items-center justify-between px-4 py-3 bg-scoutly-bg border-b border-gray-100">
-              <span className="text-xs font-bold text-scoutly-dark uppercase tracking-wider">
-                Уведомления ({unreadCount})
-              </span>
+            {open && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white border border-slate-200 shadow-xl z-50 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-slate-900">
+                                Уведомления
+                            </span>
                             {unreadCount > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={markAllRead}
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-scoutly-accent hover:text-scoutly-primary cursor-pointer"
-                                >
-                                    <CheckCheck className="h-3.5 w-3.5" />
-                                    <span>Прочитать все</span>
-                                </button>
+                                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#1F4E79]/10 text-[#1F4E79]">
+                                    {unreadCount} новых
+                                </span>
                             )}
                         </div>
 
-                        <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
-                            {items.map((item) => (
+                        {unreadCount > 0 && (
+                            <button
+                                type="button"
+                                disabled={markAllReadMutation.isPending}
+                                onClick={() => markAllReadMutation.mutate()}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#1F4E79] hover:underline disabled:opacity-50"
+                            >
+                                <CheckCheck className="w-3.5 h-3.5" />
+                                Прочитать все
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+                        {isLoading ? (
+                            <div className="p-6 text-center text-xs text-slate-400">
+                                Загрузка уведомлений...
+                            </div>
+                        ) : notifications.length === 0 ? (
+                            <div className="p-8 text-center text-xs text-slate-500">
+                                У вас пока нет уведомлений.
+                            </div>
+                        ) : (
+                            notifications.map((item) => (
                                 <button
                                     key={item.id}
                                     type="button"
-                                    onClick={() => handleSelect(item)}
-                                    className={`w-full text-left p-4 transition-colors hover:bg-scoutly-bg/70 cursor-pointer flex gap-3 ${
-                                        !item.isRead ? 'bg-scoutly-accent/5' : 'bg-white'
+                                    onClick={() => handleItemClick(item)}
+                                    className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors flex items-start gap-2.5 ${
+                                        item.isRead ? 'bg-white' : 'bg-[#1F4E79]/[0.03]'
                                     }`}
                                 >
-                                    <div className="mt-0.5 h-8 w-8 rounded-lg bg-scoutly-primary/10 text-scoutly-primary flex items-center justify-center shrink-0">
-                                        <Sparkles className="h-4 w-4" />
+                                    <div className="pt-1.5 shrink-0">
+                                        <Circle
+                                            className={`w-2 h-2 ${
+                                                item.isRead
+                                                    ? 'text-transparent'
+                                                    : 'fill-[#A80036] text-[#A80036]'
+                                            }`}
+                                        />
                                     </div>
-                                    <div className="space-y-1">
+
+                                    <div className="flex-1 min-w-0 space-y-1">
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="text-xs font-semibold text-scoutly-dark">{item.title}</span>
-                                            {!item.isRead && (
-                                                <span className="h-2 w-2 rounded-full bg-scoutly-action shrink-0" />
-                                            )}
+                                            <span className="text-xs font-bold text-slate-900 truncate">
+                                                {item.title}
+                                            </span>
+                                            <span className="text-[11px] text-slate-400 shrink-0">
+                                                {new Date(item.createdAt).toLocaleString('ru-RU', {
+                                                    day: '2-digit',
+                                                    month: '2-digit',
+                                                    hour: '2-digit',
+                                                    minute: '2-digit',
+                                                })}
+                                            </span>
                                         </div>
-                                        <p className="text-xs text-scoutly-muted leading-relaxed">{item.message}</p>
-                                        <div className="flex items-center gap-1 text-[11px] text-scoutly-muted/80">
-                                            <Calendar className="h-3 w-3" />
-                                            <span>{item.time}</span>
-                                        </div>
+
+                                        <p className="text-xs text-slate-600 leading-relaxed">
+                                            {item.message}
+                                        </p>
                                     </div>
                                 </button>
-                            ))}
-                        </div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+                            ))
+                        )}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
