@@ -43,7 +43,7 @@ const STATUS_MAP: Record<
 
 export function MyApplicationsPage() {
     const specialistProfileId = Number(
-        localStorage.getItem('scoutly_specialist_profile_id') || '1'
+        localStorage.getItem('scoutly_specialist_profile_id') || '0'
     );
 
     const {

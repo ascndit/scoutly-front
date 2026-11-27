@@ -62,7 +62,7 @@ export function ProfilePage() {
     const queryClient = useQueryClient();
 
     const [profileId, setProfileId] = useState<number>(() => {
-        return Number(localStorage.getItem('scoutly_specialist_profile_id') || '1');
+        return Number(localStorage.getItem('scoutly_specialist_profile_id') || '0');
     });
 
     const { data: profile, isLoading: isProfileLoading } =
@@ -97,7 +97,6 @@ export function ProfilePage() {
 
     const lastHydratedSignature = useRef<string | null>(null);
 
-    // Объединяем навыки из API и только что созданные, чтобы избежать гонки refetch
     const knownSkills = useMemo(() => {
         const map = new Map<number, SkillResponse>();
         allSkills.forEach((s) => map.set(s.id, s));
@@ -170,12 +169,15 @@ export function ProfilePage() {
     const persistProfileWithSkills = async (nextSkills: SkillInput[]) => {
         writeSavedLevels(profileId, nextSkills);
 
-        if (!firstName.trim() || !lastName.trim()) {
+        const userId =
+            profile?.userId ?? Number(localStorage.getItem('scoutly_user_id') || '0');
+
+        if (!firstName.trim() || !lastName.trim() || !userId) {
             return null;
         }
 
         const saved = await saveMutation.mutateAsync({
-            userId: profile?.userId ?? profileId,
+            userId,
             firstName: firstName.trim(),
             lastName: lastName.trim(),
             middleName: middleName.trim() || null,
@@ -191,6 +193,10 @@ export function ProfilePage() {
         writeSavedLevels(saved.id, nextSkills);
         setProfileId(saved.id);
         localStorage.setItem('scoutly_specialist_profile_id', String(saved.id));
+        localStorage.setItem(
+            'scoutly_display_name',
+            `${lastName.trim()} ${firstName.trim()}`
+        );
 
         await Promise.all([
             queryClient.invalidateQueries({ queryKey: ['profile'] }),

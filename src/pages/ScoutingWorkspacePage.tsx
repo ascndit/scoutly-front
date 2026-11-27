@@ -35,12 +35,34 @@ const PIPELINE_STAGES = [
     { key: 'Rejected', label: 'Отказ' },
 ];
 
-const RECRUITER_USER_ID = 1;
-const STORAGE_KEY = 'scoutly_pipeline_cards_v1';
-
 export function ScoutingWorkspacePage() {
-    const { data: vacancies = [], isLoading: isVacanciesLoading } =
+    const recruiterUserId = Number(
+        localStorage.getItem('scoutly_user_id') || '0'
+    );
+    const companyId = Number(localStorage.getItem('scoutly_company_id') || '0');
+    const companyName =
+        localStorage.getItem('scoutly_display_name') || 'Моя компания';
+
+    const storageKey = `scoutly_pipeline_cards_v1_${recruiterUserId}`;
+
+    const { data: allVacancies = [], isLoading: isVacanciesLoading } =
         useVacanciesQuery();
+
+    const vacancies = useMemo(() => {
+        return (
+            allVacancies as Array<{
+                id: number;
+                title: string;
+                companyId?: number;
+                companyName?: string;
+            }>
+        ).filter((v) =>
+            v.companyId != null
+                ? v.companyId === companyId
+                : (v.companyName ?? '').toLowerCase() ===
+                companyName.toLowerCase()
+        );
+    }, [allVacancies, companyId, companyName]);
 
     const [selectedVacancyId, setSelectedVacancyId] = useState<number | null>(
         () => {
@@ -59,7 +81,7 @@ export function ScoutingWorkspacePage() {
 
     const [pipelineCards, setPipelineCards] = useState<PipelineCard[]>(() => {
         try {
-            const raw = localStorage.getItem(STORAGE_KEY);
+            const raw = localStorage.getItem(storageKey);
             return raw ? JSON.parse(raw) : [];
         } catch {
             return [];
@@ -67,11 +89,14 @@ export function ScoutingWorkspacePage() {
     });
 
     useEffect(() => {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(pipelineCards));
-    }, [pipelineCards]);
+        localStorage.setItem(storageKey, JSON.stringify(pipelineCards));
+    }, [storageKey, pipelineCards]);
 
     useEffect(() => {
-        if (vacancies.length === 0) return;
+        if (vacancies.length === 0) {
+            setSelectedVacancyId(null);
+            return;
+        }
         const exists = vacancies.some((v) => v.id === selectedVacancyId);
         if (!exists) {
             setSelectedVacancyId(vacancies[0].id);
@@ -108,7 +133,7 @@ export function ScoutingWorkspacePage() {
     );
 
     const handleAddToPipeline = async (candidate: RankedCandidateResponse) => {
-        if (!selectedVacancyId) return;
+        if (!selectedVacancyId || !recruiterUserId) return;
 
         const alreadyAdded = currentVacancyPipeline.some(
             (c) => c.specialistProfileId === candidate.specialistProfileId
@@ -117,7 +142,7 @@ export function ScoutingWorkspacePage() {
 
         try {
             const created = await addToPipelineMutation.mutateAsync({
-                recruiterUserId: RECRUITER_USER_ID,
+                recruiterUserId,
                 specialistProfileId: candidate.specialistProfileId,
                 vacancyId: selectedVacancyId,
             });
@@ -141,10 +166,12 @@ export function ScoutingWorkspacePage() {
         newStage: string,
         comment?: string
     ) => {
+        if (!recruiterUserId) return;
+
         try {
             await changeStageMutation.mutateAsync({
                 recruiterCandidateId: card.id,
-                recruiterUserId: RECRUITER_USER_ID,
+                recruiterUserId,
                 newStage,
                 comment: comment || null,
             });
@@ -181,25 +208,28 @@ export function ScoutingWorkspacePage() {
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                     <div className="flex flex-col">
                         <label className="text-xs font-medium text-slate-500 mb-1">
-                            Целевая вакансия
+                            Целевая вакансия ({companyName})
                         </label>
                         <select
                             value={selectedVacancyId ?? ''}
                             onChange={(e) => {
                                 const nextId = Number(e.target.value);
                                 setSelectedVacancyId(nextId);
-                                localStorage.setItem('scoutly_selected_vacancy_id', String(nextId));
+                                localStorage.setItem(
+                                    'scoutly_selected_vacancy_id',
+                                    String(nextId)
+                                );
                                 setInspectCandidate(null);
                             }}
                             disabled={isVacanciesLoading || vacancies.length === 0}
                             className="min-w-[260px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 focus:border-[#1F4E79] focus:outline-none"
                         >
                             {vacancies.length === 0 && (
-                                <option value="">Нет активных вакансий</option>
+                                <option value="">Нет активных вакансий компании</option>
                             )}
                             {vacancies.map((v) => (
                                 <option key={v.id} value={v.id}>
-                                    {v.title} ({v.companyName})
+                                    {v.title}
                                 </option>
                             ))}
                         </select>
@@ -229,7 +259,11 @@ export function ScoutingWorkspacePage() {
                         Релевантные специалисты ({filteredCandidates.length})
                     </h2>
 
-                    {isMatching ? (
+                    {!selectedVacancyId ? (
+                        <div className="p-10 text-center bg-white rounded-2xl border border-slate-200 text-slate-500 text-sm">
+                            У компании «{companyName}» пока нет активных вакансий для автоподбора. Создайте вакансию в разделе «Компания» или «Кабинет HR».
+                        </div>
+                    ) : isMatching ? (
                         <div className="space-y-3">
                             {[1, 2, 3].map((i) => (
                                 <div
@@ -280,8 +314,8 @@ export function ScoutingWorkspacePage() {
                                                     <span
                                                         className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${badgeColor}`}
                                                     >
-                            Совпадение: {score}%
-                          </span>
+                                                        Совпадение: {score}%
+                                                    </span>
                                                 </div>
 
                                                 {candidate.headline && (
@@ -293,15 +327,15 @@ export function ScoutingWorkspacePage() {
                                                 <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 pt-1">
                                                     {candidate.city && (
                                                         <span className="flex items-center gap-1">
-                              <MapPin className="w-3.5 h-3.5" />
+                                                            <MapPin className="w-3.5 h-3.5" />
                                                             {candidate.city}
-                            </span>
+                                                        </span>
                                                     )}
                                                     {candidate.expectedSalary && (
                                                         <span className="flex items-center gap-1">
-                              <Wallet className="w-3.5 h-3.5" />
-                              от {candidate.expectedSalary.toLocaleString('ru-RU')} ₽
-                            </span>
+                                                            <Wallet className="w-3.5 h-3.5" />
+                                                            от {candidate.expectedSalary.toLocaleString('ru-RU')} ₽
+                                                        </span>
                                                     )}
                                                 </div>
                                             </div>
@@ -343,8 +377,8 @@ export function ScoutingWorkspacePage() {
                                                         key={skill}
                                                         className="px-2.5 py-0.5 rounded-md text-xs font-medium bg-[#1F4E79]/10 text-[#1F4E79]"
                                                     >
-                            {skill}
-                          </span>
+                                                        {skill}
+                                                    </span>
                                                 ))}
                                             </div>
                                         )}
@@ -378,21 +412,21 @@ export function ScoutingWorkspacePage() {
                             <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
                                 <span className="text-sm text-slate-600">Итоговая оценка</span>
                                 <span className="text-xl font-extrabold text-[#1F4E79]">
-                  {matchScoreDetails.matchPercentage}%
-                </span>
+                                    {matchScoreDetails.matchPercentage}%
+                                </span>
                             </div>
 
                             <div className="flex items-center gap-2 text-sm">
                                 {matchScoreDetails.passedMandatorySkills ? (
                                     <span className="flex items-center gap-1.5 text-emerald-700 font-medium">
-                    <CheckCircle2 className="w-4 h-4" />
-                    Обязательные требования выполнены
-                  </span>
+                                        <CheckCircle2 className="w-4 h-4" />
+                                        Обязательные требования выполнены
+                                    </span>
                                 ) : (
                                     <span className="flex items-center gap-1.5 text-[#A80036] font-medium">
-                    <XCircle className="w-4 h-4" />
-                    Не хватает обязательных навыков
-                  </span>
+                                        <XCircle className="w-4 h-4" />
+                                        Не хватает обязательных навыков
+                                    </span>
                                 )}
                             </div>
 
@@ -407,8 +441,8 @@ export function ScoutingWorkspacePage() {
                                                 key={s}
                                                 className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium"
                                             >
-                        {s}
-                      </span>
+                                                {s}
+                                            </span>
                                         ))}
                                     </div>
                                 </div>
@@ -425,8 +459,8 @@ export function ScoutingWorkspacePage() {
                                                 key={s}
                                                 className="px-2 py-0.5 rounded bg-rose-50 text-[#A80036] border border-rose-200 text-xs font-medium"
                                             >
-                        {s}
-                      </span>
+                                                {s}
+                                            </span>
                                         ))}
                                     </div>
                                 </div>
@@ -465,13 +499,13 @@ export function ScoutingWorkspacePage() {
                                 >
                                     <div>
                                         <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-900">
-                        {card.fullName}
-                      </span>
+                                            <span className="font-bold text-slate-900">
+                                                {card.fullName}
+                                            </span>
                                             {card.matchScore !== null && (
                                                 <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#1F4E79]/10 text-[#1F4E79]">
-                          {card.matchScore}%
-                        </span>
+                                                    {card.matchScore}%
+                                                </span>
                                             )}
                                         </div>
                                         {card.headline && (
@@ -516,8 +550,8 @@ export function ScoutingWorkspacePage() {
                                 </h3>
                                 {activeHistoryCard && (
                                     <span className="text-xs font-medium text-slate-500 truncate max-w-[140px]">
-                    {activeHistoryCard.fullName}
-                  </span>
+                                        {activeHistoryCard.fullName}
+                                    </span>
                                 )}
                             </div>
 
@@ -528,13 +562,13 @@ export function ScoutingWorkspacePage() {
                             ) : (
                                 <>
                                     <div className="space-y-2">
-                    <textarea
-                        rows={2}
-                        value={stageComment}
-                        onChange={(e) => setStageComment(e.target.value)}
-                        placeholder="Добавить заметку (например: назначен созвон)..."
-                        className="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs focus:border-[#1F4E79] focus:outline-none"
-                    />
+                                        <textarea
+                                            rows={2}
+                                            value={stageComment}
+                                            onChange={(e) => setStageComment(e.target.value)}
+                                            placeholder="Добавить заметку (например: назначен созвон)..."
+                                            className="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs focus:border-[#1F4E79] focus:outline-none"
+                                        />
                                         <button
                                             type="button"
                                             disabled={
@@ -570,17 +604,17 @@ export function ScoutingWorkspacePage() {
                                                     className="p-2.5 rounded-lg bg-white border border-slate-200 text-xs space-y-1"
                                                 >
                                                     <div className="flex items-center justify-between text-[11px] text-slate-400">
-                            <span className="font-semibold text-[#1F4E79]">
-                              Событие
-                            </span>
+                                                        <span className="font-semibold text-[#1F4E79]">
+                                                            Событие
+                                                        </span>
                                                         <span>
-                              {new Date(entry.createdAt).toLocaleString('ru-RU', {
-                                  day: '2-digit',
-                                  month: '2-digit',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                              })}
-                            </span>
+                                                            {new Date(entry.createdAt).toLocaleString('ru-RU', {
+                                                                day: '2-digit',
+                                                                month: '2-digit',
+                                                                hour: '2-digit',
+                                                                minute: '2-digit',
+                                                            })}
+                                                        </span>
                                                     </div>
                                                     <p className="text-slate-700 leading-relaxed">
                                                         {entry.notes}

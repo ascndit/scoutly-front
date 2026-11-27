@@ -13,12 +13,8 @@ import {
     X,
 } from 'lucide-react';
 import { useProfileQuery } from '../../features/profiles/api/profilesApi';
-
-const COMPANY_NAMES: Record<number, string> = {
-    1: 'Apex Technologies',
-    2: 'CloudScale Systems',
-    3: 'Nordic Finance Group',
-};
+import { authApi } from '../../features/auth/api/authApi';
+import { clearAuthSession } from '../../shared/api/axiosInstance';
 
 const SPECIALIST_NAV = [
     { to: '/vacancies', label: 'Вакансии', icon: Briefcase },
@@ -34,13 +30,22 @@ const EMPLOYER_NAV = [
     { to: '/company', label: 'Компания', icon: Building2 },
 ];
 
+function checkAuth(): boolean {
+    return (
+        Boolean(localStorage.getItem('accessToken')) &&
+        localStorage.getItem('scoutly_authenticated') === 'true'
+    );
+}
+
 export function Navbar() {
     const location = useLocation();
     const navigate = useNavigate();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-    const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-        return localStorage.getItem('scoutly_authenticated') === 'true';
+    const [isAuthenticated, setIsAuthenticated] = useState<boolean>(checkAuth);
+
+    const [storedDisplayName, setStoredDisplayName] = useState<string>(() => {
+        return localStorage.getItem('scoutly_display_name') || '';
     });
 
     const [role, setRole] = useState<'specialist' | 'employer'>(() => {
@@ -50,27 +55,21 @@ export function Navbar() {
     });
 
     const [profileId, setProfileId] = useState<number>(() => {
-        return Number(localStorage.getItem('scoutly_specialist_profile_id') || '1');
-    });
-
-    const [companyId, setCompanyId] = useState<number>(() => {
-        return Number(localStorage.getItem('scoutly_company_id') || '1');
+        return Number(localStorage.getItem('scoutly_specialist_profile_id') || '0');
     });
 
     useEffect(() => {
         const syncAuth = () => {
-            setIsAuthenticated(
-                localStorage.getItem('scoutly_authenticated') === 'true'
-            );
+            setIsAuthenticated(checkAuth());
+            setStoredDisplayName(localStorage.getItem('scoutly_display_name') || '');
             setRole(
                 localStorage.getItem('scoutly_role') === 'employer'
                     ? 'employer'
                     : 'specialist'
             );
             setProfileId(
-                Number(localStorage.getItem('scoutly_specialist_profile_id') || '1')
+                Number(localStorage.getItem('scoutly_specialist_profile_id') || '0')
             );
-            setCompanyId(Number(localStorage.getItem('scoutly_company_id') || '1'));
         };
 
         syncAuth();
@@ -90,18 +89,23 @@ export function Navbar() {
         isAuthenticated && role === 'specialist' ? profileId : 0
     );
 
-    const handleLogout = () => {
-        localStorage.removeItem('scoutly_authenticated');
-        localStorage.removeItem('scoutly_role');
-        window.dispatchEvent(new Event('scoutly-auth-change'));
-        navigate('/auth', { replace: true });
+    const handleLogout = async () => {
+        const refreshToken = localStorage.getItem('refreshToken');
+        try {
+            await authApi.logout(refreshToken);
+        } catch {
+            // Локальную сессию очищаем даже при недоступности сервера
+        } finally {
+            clearAuthSession();
+            navigate('/auth', { replace: true });
+        }
     };
 
     const navItems = role === 'employer' ? EMPLOYER_NAV : SPECIALIST_NAV;
     const displayName =
         role === 'employer'
-            ? COMPANY_NAMES[companyId] ?? 'Работодатель'
-            : profile?.fullName || 'Специалист';
+            ? storedDisplayName || 'Кабинет работодателя'
+            : profile?.fullName || storedDisplayName || 'Профиль соискателя';
 
     const showControls = isAuthenticated && location.pathname !== '/auth';
 
@@ -122,8 +126,8 @@ export function Navbar() {
                         S
                     </div>
                     <span className="font-extrabold text-xl tracking-tight text-slate-900">
-            Scout<span className="text-[#A80036]">ly</span>
-          </span>
+                        Scout<span className="text-[#A80036]">ly</span>
+                    </span>
                 </Link>
 
                 {showControls && (
@@ -149,12 +153,12 @@ export function Navbar() {
 
                         <div className="flex items-center gap-2">
                             <div className="hidden sm:flex flex-col items-end text-right mr-1">
-                <span className="text-xs font-bold text-slate-800 leading-tight">
-                  {displayName}
-                </span>
+                                <span className="text-xs font-bold text-slate-800 leading-tight">
+                                    {displayName}
+                                </span>
                                 <span className="text-[11px] text-slate-400 leading-tight">
-                  {role === 'employer' ? 'Работодатель' : 'Соискатель'}
-                </span>
+                                    {role === 'employer' ? 'Работодатель' : 'Соискатель'}
+                                </span>
                             </div>
 
                             <button

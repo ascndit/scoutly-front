@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Navbar } from './widgets/Navbar/Navbar';
@@ -10,6 +11,8 @@ import { EmployerDashboardPage } from './pages/EmployerDashboardPage';
 import { ScoutingWorkspacePage } from './pages/ScoutingWorkspacePage';
 import { EmployerResponsesPage } from './pages/EmployerResponsesPage';
 import { CompanyProfilePage } from './pages/CompanyProfilePage';
+import { authApi } from './features/auth/api/authApi';
+import { clearAuthSession } from './shared/api/axiosInstance'; // поправь путь до api.ts
 
 const queryClient = new QueryClient({
     defaultOptions: {
@@ -20,20 +23,40 @@ const queryClient = new QueryClient({
     },
 });
 
-function RequireAuth({ children }: { children: React.ReactNode }) {
+type UserRole = 'specialist' | 'employer';
+
+function RequireAuth({
+                         children,
+                         allowedRoles,
+                     }: {
+    children: React.ReactNode;
+    allowedRoles?: UserRole[];
+}) {
+    const token = localStorage.getItem('accessToken');
     const isAuthenticated =
-        localStorage.getItem('scoutly_authenticated') === 'true';
+        Boolean(token) && localStorage.getItem('scoutly_authenticated') === 'true';
 
     if (!isAuthenticated) {
         return <Navigate to="/auth" replace />;
+    }
+
+    const role = (localStorage.getItem('scoutly_role') as UserRole) || 'specialist';
+    if (allowedRoles && !allowedRoles.includes(role)) {
+        return (
+            <Navigate
+                to={role === 'employer' ? '/dashboard' : '/vacancies'}
+                replace
+            />
+        );
     }
 
     return <>{children}</>;
 }
 
 function RootRedirect() {
+    const token = localStorage.getItem('accessToken');
     const isAuthenticated =
-        localStorage.getItem('scoutly_authenticated') === 'true';
+        Boolean(token) && localStorage.getItem('scoutly_authenticated') === 'true';
 
     if (!isAuthenticated) {
         return <Navigate to="/auth" replace />;
@@ -48,10 +71,44 @@ function RootRedirect() {
     );
 }
 
+function SessionBootstrap() {
+    useEffect(() => {
+        const token = localStorage.getItem('accessToken');
+        if (!token) return;
+
+        authApi
+            .getMe()
+            .then((me) => {
+                localStorage.setItem('scoutly_authenticated', 'true');
+                localStorage.setItem('scoutly_role', me.role);
+                localStorage.setItem('scoutly_user_id', String(me.userId));
+                localStorage.setItem('scoutly_display_name', me.displayName);
+
+                if (me.specialistProfileId) {
+                    localStorage.setItem(
+                        'scoutly_specialist_profile_id',
+                        String(me.specialistProfileId)
+                    );
+                }
+                if (me.companyId) {
+                    localStorage.setItem('scoutly_company_id', String(me.companyId));
+                }
+
+                window.dispatchEvent(new Event('scoutly-auth-change'));
+            })
+            .catch(() => {
+                clearAuthSession();
+            });
+    }, []);
+
+    return null;
+}
+
 export function App() {
     return (
         <QueryClientProvider client={queryClient}>
             <BrowserRouter>
+                <SessionBootstrap />
                 <div className="min-h-screen bg-slate-50 text-slate-900">
                     <Navbar />
                     <main>
@@ -70,7 +127,15 @@ export function App() {
                             <Route
                                 path="/vacancies/create"
                                 element={
-                                    <RequireAuth>
+                                    <RequireAuth allowedRoles={['employer']}>
+                                        <VacancyEditorPage />
+                                    </RequireAuth>
+                                }
+                            />
+                            <Route
+                                path="/vacancies/:id/edit"
+                                element={
+                                    <RequireAuth allowedRoles={['employer']}>
                                         <VacancyEditorPage />
                                     </RequireAuth>
                                 }
@@ -78,7 +143,7 @@ export function App() {
                             <Route
                                 path="/my-applications"
                                 element={
-                                    <RequireAuth>
+                                    <RequireAuth allowedRoles={['specialist']}>
                                         <MyApplicationsPage />
                                     </RequireAuth>
                                 }
@@ -86,7 +151,7 @@ export function App() {
                             <Route
                                 path="/profile"
                                 element={
-                                    <RequireAuth>
+                                    <RequireAuth allowedRoles={['specialist']}>
                                         <ProfilePage />
                                     </RequireAuth>
                                 }
@@ -94,7 +159,7 @@ export function App() {
                             <Route
                                 path="/dashboard"
                                 element={
-                                    <RequireAuth>
+                                    <RequireAuth allowedRoles={['employer']}>
                                         <EmployerDashboardPage />
                                     </RequireAuth>
                                 }
@@ -102,7 +167,7 @@ export function App() {
                             <Route
                                 path="/scouting"
                                 element={
-                                    <RequireAuth>
+                                    <RequireAuth allowedRoles={['employer']}>
                                         <ScoutingWorkspacePage />
                                     </RequireAuth>
                                 }
@@ -110,7 +175,7 @@ export function App() {
                             <Route
                                 path="/responses"
                                 element={
-                                    <RequireAuth>
+                                    <RequireAuth allowedRoles={['employer']}>
                                         <EmployerResponsesPage />
                                     </RequireAuth>
                                 }
@@ -118,7 +183,7 @@ export function App() {
                             <Route
                                 path="/company"
                                 element={
-                                    <RequireAuth>
+                                    <RequireAuth allowedRoles={['employer']}>
                                         <CompanyProfilePage />
                                     </RequireAuth>
                                 }

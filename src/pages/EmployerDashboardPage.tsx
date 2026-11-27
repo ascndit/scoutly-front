@@ -6,6 +6,7 @@ import {
     Plus,
     Sparkles,
     Trash2,
+    Pencil,
     MapPin,
     Wallet,
     Building2,
@@ -27,29 +28,25 @@ interface VacancyItem {
     requiredSkills?: string[];
 }
 
-const COMPANY_NAMES: Record<number, string> = {
-    1: 'Apex Technologies',
-    2: 'CloudScale Systems',
-    3: 'Nordic Finance Group',
-};
-
 export function EmployerDashboardPage() {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { data: rawVacancies = [], isLoading } = useVacanciesQuery();
     const vacancies = rawVacancies as VacancyItem[];
 
-    const companyId = Number(localStorage.getItem('scoutly_company_id') || '1');
-    const activeCompanyName = COMPANY_NAMES[companyId] ?? 'Моя компания';
+    const companyId = Number(localStorage.getItem('scoutly_company_id') || '0');
+    const activeCompanyName =
+        localStorage.getItem('scoutly_display_name') || 'Компания';
     const [deletingId, setDeletingId] = useState<number | null>(null);
 
     const companyVacancies = useMemo(() => {
+        if (!companyId) return [];
         return vacancies.filter((v) => {
             if (v.companyId !== undefined) return v.companyId === companyId;
             if (v.companyName) {
                 return v.companyName.toLowerCase() === activeCompanyName.toLowerCase();
             }
-            return true;
+            return false;
         });
     }, [vacancies, companyId, activeCompanyName]);
 
@@ -208,23 +205,23 @@ export function EmployerDashboardPage() {
                                         <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500">
                                             {v.companyName && (
                                                 <span className="flex items-center gap-1 font-medium text-[#1F4E79]">
-                          <Building2 className="w-3.5 h-3.5" />
+                                                    <Building2 className="w-3.5 h-3.5" />
                                                     {v.companyName}
-                        </span>
+                                                </span>
                                             )}
                                             {v.city && (
                                                 <span className="flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5" />
+                                                    <MapPin className="w-3.5 h-3.5" />
                                                     {v.city}
-                        </span>
+                                                </span>
                                             )}
                                             {v.workFormat && <span>{v.workFormat}</span>}
                                             {(v.salaryFrom || v.salaryTo) && (
                                                 <span className="font-semibold text-emerald-700">
-                          {v.salaryFrom
-                              ? `от ${v.salaryFrom.toLocaleString('ru-RU')} ₽`
-                              : `до ${v.salaryTo?.toLocaleString('ru-RU')} ₽`}
-                        </span>
+                                                    {v.salaryFrom
+                                                        ? `от ${v.salaryFrom.toLocaleString('ru-RU')} ₽`
+                                                        : `до ${v.salaryTo?.toLocaleString('ru-RU')} ₽`}
+                                                </span>
                                             )}
                                         </div>
 
@@ -235,8 +232,8 @@ export function EmployerDashboardPage() {
                                                         key={s}
                                                         className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium"
                                                     >
-                            {s}
-                          </span>
+                                                        {s}
+                                                    </span>
                                                 ))}
                                             </div>
                                         )}
@@ -251,6 +248,14 @@ export function EmployerDashboardPage() {
                                             <Sparkles className="w-3.5 h-3.5" />
                                             Подобрать кандидатов
                                         </button>
+
+                                        <Link
+                                            to={`/vacancies/${v.id}/edit`}
+                                            title="Редактировать вакансию"
+                                            className="p-2 rounded-xl border border-slate-200 text-slate-500 hover:text-[#1F4E79] hover:border-[#1F4E79]/40 hover:bg-slate-50 transition-colors"
+                                        >
+                                            <Pencil className="w-4 h-4" />
+                                        </Link>
 
                                         <button
                                             type="button"

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import {
@@ -18,26 +18,108 @@ import {
     isTopSkill,
 } from '../features/skills/api/skillsApi';
 
+interface VacancyDetailsDto {
+    id: number;
+    companyId?: number;
+    title: string;
+    description?: string | null;
+    city?: string | null;
+    workFormat?: string | null;
+    salaryFrom?: number | null;
+    salaryTo?: number | null;
+    salaryMin?: number | null;
+    salaryMax?: number | null;
+    skills?: string[];
+    requiredSkills?: string[];
+    skillIds?: number[];
+}
+
 export function VacancyEditorPage() {
+    const { id } = useParams<{ id: string }>();
+    const vacancyId = id ? Number(id) : null;
+    const isEditMode = vacancyId !== null && !Number.isNaN(vacancyId);
+
     const navigate = useNavigate();
     const queryClient = useQueryClient();
 
     const { data: allSkills = [], isLoading: isSkillsLoading } = useSkillsQuery();
     const createSkillMutation = useCreateSkillMutation();
 
-    const companyId = Number(localStorage.getItem('scoutly_company_id') || '1');
+    const companyId = Number(localStorage.getItem('scoutly_company_id') || '0');
 
     const [title, setTitle] = useState('');
-    const [city, setCity] = useState('Новосибирск');
+    const [city, setCity] = useState('');
     const [workFormat, setWorkFormat] = useState('Remote');
     const [salaryMin, setSalaryMin] = useState('');
     const [salaryMax, setSalaryMax] = useState('');
     const [description, setDescription] = useState('');
 
     const [selectedSkillIds, setSelectedSkillIds] = useState<number[]>([]);
+    const [loadedVacancy, setLoadedVacancy] = useState<VacancyDetailsDto | null>(
+        null
+    );
+    const [skillsHydrated, setSkillsHydrated] = useState(false);
+
     const [newSkillName, setNewSkillName] = useState('');
+    const [isLoadingVacancy, setIsLoadingVacancy] = useState(isEditMode);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!isEditMode || !vacancyId) return;
+
+        let cancelled = false;
+        setIsLoadingVacancy(true);
+
+        api.get<VacancyDetailsDto>(`/vacancies/${vacancyId}`)
+            .then(({ data }) => {
+                if (cancelled) return;
+                setLoadedVacancy(data);
+                setTitle(data.title ?? '');
+                setCity(data.city ?? '');
+                setWorkFormat(data.workFormat ?? 'Remote');
+
+                const minVal = data.salaryMin ?? data.salaryFrom;
+                const maxVal = data.salaryMax ?? data.salaryTo;
+                setSalaryMin(minVal != null ? String(minVal) : '');
+                setSalaryMax(maxVal != null ? String(maxVal) : '');
+                setDescription(data.description ?? '');
+
+                if (Array.isArray(data.skillIds)) {
+                    setSelectedSkillIds(data.skillIds);
+                    setSkillsHydrated(true);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setErrorMessage('Не удалось загрузить данные вакансии.');
+                }
+            })
+            .finally(() => {
+                if (!cancelled) setIsLoadingVacancy(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isEditMode, vacancyId]);
+
+    useEffect(() => {
+        if (!loadedVacancy || skillsHydrated || allSkills.length === 0) return;
+
+        const skillNames =
+            loadedVacancy.skills ?? loadedVacancy.requiredSkills ?? [];
+        const matchedIds = skillNames
+            .map((name) =>
+                allSkills.find(
+                    (s) => s.name.toLowerCase() === name.toLowerCase()
+                )?.id
+            )
+            .filter((skillId): skillId is number => typeof skillId === 'number');
+
+        setSelectedSkillIds(matchedIds);
+        setSkillsHydrated(true);
+    }, [loadedVacancy, allSkills, skillsHydrated]);
 
     const visibleSkills = useMemo(
         () =>
@@ -50,7 +132,7 @@ export function VacancyEditorPage() {
     const toggleSkill = (skillId: number) => {
         setSelectedSkillIds((prev) =>
             prev.includes(skillId)
-                ? prev.filter((id) => id !== skillId)
+                ? prev.filter((item) => item !== skillId)
                 : [...prev, skillId]
         );
     };
@@ -85,6 +167,11 @@ export function VacancyEditorPage() {
         e.preventDefault();
         setErrorMessage(null);
 
+        if (!companyId) {
+            setErrorMessage('Не определена компания работодателя. Перезайдите в аккаунт.');
+            return;
+        }
+
         const parsedMin = salaryMin ? Number(salaryMin) : null;
         const parsedMax = salaryMax ? Number(salaryMax) : null;
 
@@ -96,7 +183,7 @@ export function VacancyEditorPage() {
         setIsSubmitting(true);
 
         try {
-            await api.post('/vacancies', {
+            const payload = {
                 companyId,
                 title: title.trim(),
                 description: description.trim(),
@@ -105,7 +192,16 @@ export function VacancyEditorPage() {
                 salaryMin: parsedMin,
                 salaryMax: parsedMax,
                 skillIds: selectedSkillIds,
-            });
+            };
+
+            if (isEditMode && vacancyId) {
+                await api.put(`/vacancies/${vacancyId}`, {
+                    id: vacancyId,
+                    ...payload,
+                });
+            } else {
+                await api.post('/vacancies', payload);
+            }
 
             await queryClient.invalidateQueries({ queryKey: ['vacancies'] });
             navigate('/dashboard');
@@ -150,6 +246,14 @@ export function VacancyEditorPage() {
         }
     };
 
+    if (isLoadingVacancy) {
+        return (
+            <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
+                <div className="h-96 rounded-2xl bg-slate-200/70 animate-pulse" />
+            </div>
+        );
+    }
+
     return (
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
             <div className="flex items-center justify-between bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
@@ -159,7 +263,9 @@ export function VacancyEditorPage() {
                     </div>
                     <div>
                         <h1 className="text-xl font-bold text-slate-900">
-                            Публикация новой вакансии
+                            {isEditMode
+                                ? 'Редактирование вакансии'
+                                : 'Публикация новой вакансии'}
                         </h1>
                         <p className="text-xs text-slate-500">
                             Укажите требования и ключевые навыки для точного подбора кандидатов
@@ -209,7 +315,7 @@ export function VacancyEditorPage() {
                         <input
                             value={city}
                             onChange={(e) => setCity(e.target.value)}
-                            placeholder="Новосибирск"
+                            placeholder="Город"
                             className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-[#1F4E79] focus:outline-none"
                         />
                     </div>
@@ -348,7 +454,11 @@ export function VacancyEditorPage() {
                         disabled={isSubmitting}
                         className="px-6 py-2.5 rounded-xl bg-[#A80036] text-white text-sm font-semibold hover:bg-[#8a002c] disabled:opacity-50 transition-colors shadow-sm"
                     >
-                        {isSubmitting ? 'Публикация...' : 'Опубликовать вакансию'}
+                        {isSubmitting
+                            ? 'Сохранение...'
+                            : isEditMode
+                                ? 'Сохранить изменения'
+                                : 'Опубликовать вакансию'}
                     </button>
                 </div>
             </form>

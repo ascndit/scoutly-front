@@ -25,13 +25,14 @@ const APPLICATION_STATUSES = [
 
 export function EmployerResponsesPage() {
     const queryClient = useQueryClient();
-    const companyId = Number(localStorage.getItem('scoutly_company_id') || '1');
+    const companyId = Number(localStorage.getItem('scoutly_company_id') || '0');
 
     const {
         data: responses = [],
         isLoading,
         isError,
     } = useQuery({
+        enabled: companyId > 0,
         queryKey: ['applications', 'incoming', companyId],
         queryFn: async () => {
             const { data } = await api.get<IncomingApplicationResponse[]>(
